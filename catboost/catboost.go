@@ -264,17 +264,14 @@ func (m *Model) SetPredictionType(p PredictionType) error {
 
 // GetSupportedEvaluatorTypes returns supported formula evaluator types.
 func (m *Model) GetSupportedEvaluatorTypes() ([]EvaluatorType, error) {
-	devicesNum := uint64(2)
-
-	devicesTmp := make([]*uint64, devicesNum)
-	devicesC := (*C.size_t)(devicesTmp[0])
-	defer C.free(unsafe.Pointer(devicesC))
-
-	if !C.WrapGetSupportedEvaluatorTypes(m.handler, &devicesC, (*C.size_t)(&devicesNum)) {
+	var devicesNum C.size_t
+	var devicesC *C.size_t
+	if !C.WrapGetSupportedEvaluatorTypes(m.handler, &devicesC, &devicesNum) {
 		return nil, fmt.Errorf(formatErrorMessage, ErrGetDevices, GetError())
 	}
+	defer C.free(unsafe.Pointer(devicesC))
 
-	devicesCTmp := (*[1 << 28]C.int)(unsafe.Pointer(devicesC))[:devicesNum:devicesNum]
+	devicesCTmp := unsafe.Slice((*C.int)(unsafe.Pointer(devicesC)), devicesNum)
 
 	devices := make([]EvaluatorType, 0, len(devicesCTmp))
 	for _, d := range devicesCTmp {
@@ -511,59 +508,55 @@ func (m *Model) Transform(preds []float64) [][]float64 {
 
 // GetCatFeatureIndices expected indices of category features used in the model.
 func (m *Model) GetCatFeatureIndices() ([]uint64, error) {
-	catsFeatureNum := uint64(m.GetCatFeaturesCount())
-	if catsFeatureNum == 0 {
+	if m.GetCatFeaturesCount() == 0 {
 		return []uint64{}, nil
 	}
 
-	catsFeatureIndices := make([]*uint64, catsFeatureNum)
-	catsFeatureIndicesC := (*C.size_t)(catsFeatureIndices[0])
-	defer C.free(unsafe.Pointer(catsFeatureIndicesC))
-
-	if !C.WrapGetCatFeatureIndices(m.handler, &catsFeatureIndicesC, (*C.size_t)(&catsFeatureNum)) {
+	var count C.size_t
+	var indicesC *C.size_t
+	if !C.WrapGetCatFeatureIndices(m.handler, &indicesC, &count) {
 		return nil, fmt.Errorf(formatErrorMessage, ErrGetIndices, GetError())
 	}
-
-	indices := (*[1 << 28]uint64)(unsafe.Pointer(catsFeatureIndicesC))[:catsFeatureNum:catsFeatureNum]
-	return indices, nil
+	return copyFeatureIndices(indicesC, count), nil
 }
 
 // GetFloatFeatureIndices expected indices of float features used in the model.
 func (m *Model) GetFloatFeatureIndices() ([]uint64, error) {
-	floatsFeatureNum := uint64(m.GetFloatFeaturesCount())
-	if floatsFeatureNum == 0 {
+	if m.GetFloatFeaturesCount() == 0 {
 		return []uint64{}, nil
 	}
 
-	floatsFeatureIndices := make([]*uint64, floatsFeatureNum)
-	floatsFeatureIndicesC := (*C.size_t)(floatsFeatureIndices[0])
-	defer C.free(unsafe.Pointer(floatsFeatureIndicesC))
-
-	if !C.WrapGetFloatFeatureIndices(m.handler, &floatsFeatureIndicesC, (*C.size_t)(&floatsFeatureNum)) {
+	var count C.size_t
+	var indicesC *C.size_t
+	if !C.WrapGetFloatFeatureIndices(m.handler, &indicesC, &count) {
 		return nil, fmt.Errorf(formatErrorMessage, ErrGetIndices, GetError())
 	}
-
-	indices := (*[1 << 28]uint64)(unsafe.Pointer(floatsFeatureIndicesC))[:floatsFeatureNum:floatsFeatureNum]
-	return indices, nil
+	return copyFeatureIndices(indicesC, count), nil
 }
 
 // GetTextFeatureIndices expected indices of text features used in the model.
 func (m *Model) GetTextFeatureIndices() ([]uint64, error) {
-	textsFeatureNum := uint64(m.GetTextFeaturesCount())
-	if textsFeatureNum == 0 {
+	if m.GetTextFeaturesCount() == 0 {
 		return []uint64{}, nil
 	}
 
-	textsFeatureIndices := make([]*uint64, textsFeatureNum)
-	textsFeatureIndicesC := (*C.size_t)(textsFeatureIndices[0])
-	defer C.free(unsafe.Pointer(textsFeatureIndicesC))
-
-	if !C.WrapGetTextFeatureIndices(m.handler, &textsFeatureIndicesC, (*C.size_t)(&textsFeatureNum)) {
+	var count C.size_t
+	var indicesC *C.size_t
+	if !C.WrapGetTextFeatureIndices(m.handler, &indicesC, &count) {
 		return nil, fmt.Errorf(formatErrorMessage, ErrGetIndices, GetError())
 	}
+	return copyFeatureIndices(indicesC, count), nil
+}
 
-	indices := (*[1 << 28]uint64)(unsafe.Pointer(textsFeatureIndicesC))[:textsFeatureNum:textsFeatureNum]
-	return indices, nil
+// copyFeatureIndices copies the buffer allocated by CatBoost into Go memory before freeing it.
+func copyFeatureIndices(indicesC *C.size_t, count C.size_t) []uint64 {
+	defer C.free(unsafe.Pointer(indicesC))
+
+	indices := make([]uint64, count)
+	for i, index := range unsafe.Slice(indicesC, count) {
+		indices[i] = uint64(index)
+	}
+	return indices
 }
 
 // getFromLibraryFn retruns point to function from CatBoost shared memory.
