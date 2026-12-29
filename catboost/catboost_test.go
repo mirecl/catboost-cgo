@@ -294,3 +294,48 @@ func TestPredictTextMatchesSingle(t *testing.T) {
 
 	require.Equal(t, batchPreds, singlePreds)
 }
+
+func TestNativeBufferResults(t *testing.T) {
+	model, err := cb.LoadFullModelFromFile(testModelPathClassifier)
+	require.NoError(t, err)
+	defer model.Delete()
+
+	textModel, err := cb.LoadFullModelFromFile(testModelPathText)
+	require.NoError(t, err)
+	defer textModel.Delete()
+
+	catIndices, err := model.GetCatFeatureIndices()
+	require.NoError(t, err)
+	floatIndices, err := model.GetFloatFeatureIndices()
+	require.NoError(t, err)
+	textIndices, err := textModel.GetTextFeatureIndices()
+	require.NoError(t, err)
+	devices, err := model.GetSupportedEvaluatorTypes()
+	require.NoError(t, err)
+	require.Contains(t, devices, cb.CPU)
+
+	for i := 0; i < 32; i++ {
+		cats, err := model.GetCatFeatureIndices()
+		require.NoError(t, err)
+		require.Equal(t, []uint64{0, 1}, cats)
+		cats[0] = 100
+
+		floats, err := model.GetFloatFeatureIndices()
+		require.NoError(t, err)
+		require.Equal(t, []uint64{2, 3, 4, 5}, floats)
+		floats[0] = 100
+
+		texts, err := textModel.GetTextFeatureIndices()
+		require.NoError(t, err)
+		require.Equal(t, []uint64{0}, texts)
+		texts[0] = 100
+
+		evaluators, err := model.GetSupportedEvaluatorTypes()
+		require.NoError(t, err)
+		require.Equal(t, devices, evaluators)
+	}
+
+	require.Equal(t, []uint64{0, 1}, catIndices)
+	require.Equal(t, []uint64{2, 3, 4, 5}, floatIndices)
+	require.Equal(t, []uint64{0}, textIndices)
+}
